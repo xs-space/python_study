@@ -1,15 +1,15 @@
-# Python-generated files
-.idea/
-.git
 __pycache__/
 *.py[oc]
 *$py.class
 *.egg
 *.egg-info
 .eggs/
+.git
+.idea/
 .installed.cfg
 .Python
 build/
+cython_debug/
 develop-eggs/
 dist/
 downloads/
@@ -150,6 +150,3 @@ dmypy.json
 
 # pytype static type analyzer
 .pytype/
-
-# Cython debug symbols
-cython_debug/
