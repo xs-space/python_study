@@ -174,4 +174,4 @@ cython_debug/
 
 
 #chapter03-pro1-RAG
-chapter03-pro1-RAG/.env
+*.env
