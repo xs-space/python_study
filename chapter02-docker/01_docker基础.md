@@ -9,6 +9,7 @@ docker pull mysql:8.0.45
 docker mongo:7.0
 sudo mkdir -p /home/xs/export/datas/mongo/data
 docker pull docker.1ms.run/library/postgres:16
+docker pull elasticsearch:8.11.3
 docker pull docker.m.daocloud.io/library/postgres:16
 docker pull docker.xuanyuan.me/library/postgres:16
 
@@ -52,6 +53,19 @@ docker run -d --name mongo-serve \
   -e MONGO_INITDB_ROOT_USERNAME=admin \
   -e MONGO_INITDB_ROOT_PASSWORD=12345678 \
   mongo:7.0
+
+
+elasticsearch
+# 1. 临时调整虚拟内存映射数（立即生效）
+sudo sysctl -w vm.max_map_count=262144
+
+# 2. 启动 ES 容器（单节点模式，关闭安全认证，限制内存）
+docker run -d --name es-serve \
+  -p 9200:9200 -p 9300:9300 \
+  -e "discovery.type=single-node" \
+  -e "xpack.security.enabled=false" \
+  -e "ES_JAVA_OPTS=-Xms1g -Xmx1g" \
+  elasticsearch:8.15.0
 
 docker stop mysql-serve
 docker ps -a
