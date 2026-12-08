@@ -61,9 +61,12 @@ class LogConfig:
 
 
 class _Formatter(logging.Formatter):
-    """在常规格式后追加上下文绑定字段与 ``extra=`` 传入的字段。"""
+    """去掉文件名扩展名，并追加上下文绑定字段与 ``extra=`` 传入的字段。"""
 
     def format(self, record: logging.LogRecord) -> str:
+        # Python 3.12 起 LogRecord.filename 保留了扩展名
+        if record.filename.endswith(".py"):
+            record.filename = record.filename[:-3]
         text = super().format(record)
         fields = {**_extra.get(),
                   **{k: v for k, v in vars(record).items() if k not in _RESERVED}}

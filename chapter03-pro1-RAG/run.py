@@ -35,6 +35,9 @@ prompt = ChatPromptTemplate.from_messages(
 # 3. 串联成链：Prompt -> Model -> 输出解析
 chain = prompt | llm | StrOutputParser()
 
-# 4. 调用
-response = chain.invoke({"question": "用一句话解释什么是 LangChain？"})
-print(response)
+# 4. 流式调用
+print("🤖 模型回复：")
+for chunk in chain.stream({"question": "帮我写一部500子重生小说"}):
+    # 实时打印每一个字/词，不换行，并强制刷新输出缓冲区
+    print(chunk, end="", flush=True)
+print()  # 最后换行
