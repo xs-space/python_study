@@ -10,21 +10,29 @@
 
 from __future__ import annotations
 
+import functools
+import inspect
 import logging
 import logging.handlers
 import sys
 import time
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterator
 
-_LEVELS = {"DEBUG": logging.DEBUG, "INFO": logging.INFO, "WARNING": logging.WARNING,
-           "ERROR": logging.ERROR, "CRITICAL": logging.CRITICAL}
+_LEVELS = {
+    "DEBUG": logging.DEBUG,
+    "INFO": logging.INFO,
+    "WARNING": logging.WARNING,
+    "ERROR": logging.ERROR,
+    "CRITICAL": logging.CRITICAL,
+}
 
 _RESERVED = frozenset(logging.LogRecord("", 0, "", 0, "", (), None).__dict__) | {
-    "asctime", "message",
+    "asctime",
+    "message",
 }
 
 _extra: ContextVar[dict[str, Any]] = ContextVar("utils.logger.extra", default={})
@@ -41,7 +49,6 @@ class LogConfig:
     max_bytes: int = 10 * 1024 * 1024
     backup_count: int = 5
     console: bool = True
-    console_fmt: str = "%(asctime)s | %(levelname)-8s | %(name)s | %(message)s"
 
     @property
     def logging_level(self) -> int:
@@ -63,13 +70,9 @@ class _Formatter(logging.Formatter):
         return text
 
 
-def _level_name(level: int) -> str:
-    return logging.getLevelName(level)
-
-
-def _make_handler(formatter: _Formatter, stream=None,
-                  path: Path | None = None, *, encoding: str = "utf-8",
-                  max_bytes: int = 0, backup_count: int = 0) -> logging.Handler:
+def _handler(formatter: logging.Formatter, stream=None,
+             path: Path | None = None, *, encoding: str = "utf-8",
+             max_bytes: int = 0, backup_count: int = 0) -> logging.Handler:
     if path is None:
         handler = logging.StreamHandler(stream or sys.stderr)
     else:
@@ -87,18 +90,16 @@ def configure(config: LogConfig | None = None) -> logging.Logger:
     root = logging.getLogger()
     for handler in list(root.handlers):
         root.removeHandler(handler)
+        handler.close()
     root.setLevel(cfg.logging_level)
 
-    root.addHandler(_make_handler(_Formatter(cfg.console_fmt, cfg.datefmt),
-                                  stream=sys.stderr, encoding=cfg.encoding))
-    if cfg.console is False:
-        root.handlers.clear()
-        root.addHandler(_make_handler(_Formatter(cfg.fmt, cfg.datefmt),
-                                      stream=logging.NullHandler()))
-    root.addHandler(_make_handler(
-        _Formatter(cfg.fmt, cfg.datefmt), path=cfg.file_path,
-        encoding=cfg.encoding, max_bytes=cfg.max_bytes, backup_count=cfg.backup_count,
-    ))
+    formatter = _Formatter(cfg.fmt, cfg.datefmt)
+    if cfg.console:
+        root.addHandler(_handler(formatter, stream=sys.stderr))
+    root.addHandler(
+        _handler(formatter, path=cfg.file_path, encoding=cfg.encoding,
+                 max_bytes=cfg.max_bytes, backup_count=cfg.backup_count)
+    )
     logging.captureWarnings(True)
     return root
 
@@ -120,67 +121,20 @@ def bind(**fields: Any) -> Iterator[None]:
         _extra.reset(token)
 
 
-def context(**fields: Any):
-    """``bind`` 的装饰器形式，同时支持 ``with``。
+class _Context:
+    """``bind`` 的另一种用法：既可作装饰器，也可作 ``with``。
 
         @context(run_id="a1")
         def work(): ...
+
+        with context(run_id="a1"):
+            ...
     """
-
-    @contextmanager
-    def _cm() -> Iterator[None]:
-        with bind(**fields):
-            yield
-
-    def _decorate(func):
-        if isinstance(func.__code__.co_count := 0, int):  # placeholder, replaced below
-            pass
-        return func
-
-    # 真正的装饰逻辑放在这里，避免上面的占位分支
-    def decorate(func):
-        import functools
-
-        if func.__dict__.get("__wrapped_by_context__"):
-            return func
-
-        @functools.wraps(func)
-        def sync_wrapper(*args, **kwargs):
-            with bind(**fields):
-                return func(*args, **kwargs)
-
-        @functools.wraps(func)
-        async def async_wrapper(*args, **kwargs):
-            with bind(**fields):
-                return await func(*args, **kwargs)
-
-        import inspect
-
-        wrapper = async_wrapper if inspect.iscoroutinefunction(func) else sync_wrapper
-        wrapper.__wrapped_by_context__ = True  # type: ignore[attr-defined]
-        return wrapper
-
-    class _ContextDecorator:
-        def __call__(self, func):
-            return decorate(func)
-
-        def __enter__(self):
-            return self
-
-    # 用 bind 的 contextmanager 实现 with 语义
-    return _Context() if False else _ContextDecoratorOrCM(fields)
-
-
-class _ContextDecoratorOrCM:
-    """同时充当装饰器与上下文管理器的调用对象。"""
 
     def __init__(self, fields: dict[str, Any]):
         self._fields = fields
 
     def __call__(self, func):
-        import functools
-        import inspect
-
         if inspect.iscoroutinefunction(func):
             @functools.wraps(func)
             async def wrapper(*args, **kwargs):
@@ -191,19 +145,23 @@ class _ContextDecoratorOrCM:
             def wrapper(*args, **kwargs):
                 with bind(**self._fields):
                     return func(*args, **kwargs)
-        wrapper.__wrapped_by_context__ = True  # type: ignore[attr-defined]
         return wrapper
 
     @contextmanager
-    def _cm(self) -> Iterator[None]:
+    def _scoped(self) -> Iterator[None]:
         with bind(**self._fields):
             yield
 
     def __enter__(self):
-        return self._cm().__enter__()
+        self._cm = self._scoped()
+        return self._cm.__enter__()
 
-    def __exit__(self, *exc):
-        return self._cm().__exit__(*exc)
+    def __exit__(self, *exc_info):
+        return self._cm.__exit__(*exc_info)
+
+
+def context(**fields: Any) -> Any:
+    return _Context(fields)
 
 
 @contextmanager
