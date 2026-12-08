@@ -1,26 +1,17 @@
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    # OpenAI API key
-    OPENAI_API_KEY: str
+    # Ollama base URL
+    OLLAMA_BASE_URL: str
+    OLLAMA_API_KEY: str
+    OLLAMA_MODEL: str
 
-    # Pinecone API key
-    PINECONE_API_KEY: str
-
-    # Pinecone environment
-    PINECONE_ENVIRONMENT: str
-
-    # Pinecone index name
-    PINECONE_INDEX_NAME: str
-
-    # Pinecone namespace
-    PINECONE_NAMESPACE: str
-
-    class Config:
-        env_file = ".env"
-        env_file_encoding = "utf-8"
-        ignore_extra = True
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
 
 
 settings = Settings()
